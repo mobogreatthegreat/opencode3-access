@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenCode 3 Access Dashboard</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #1b1f24;
+    --muted: #5d6673;
+    --border: #d8dde4;
+    --accent: #2563eb;
+    --green: #15803d;
+    --red: #b91c1c;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101418;
+      --card: #181e25;
+      --text: #e6edf3;
+      --muted: #9aa7b4;
+      --border: #2c3641;
+      --accent: #60a5fa;
+      --green: #4ade80;
+      --red: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .muted { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin: 14px 0;
+  }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input[type="password"], input[type="text"] {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > input { flex: 1 1 220px; min-width: 0; }
+  button {
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.approve { background: var(--green); border-color: var(--green); color: #fff; }
+  button.deny { background: transparent; border-color: var(--red); color: var(--red); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  .status { min-height: 22px; margin-top: 8px; overflow-wrap: anywhere; }
+  .status.error { color: var(--red); }
+  .status.ok { color: var(--green); }
+  .request {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    margin: 10px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .request h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  .request pre {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 0.85rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--muted);
+    max-height: 140px;
+    overflow: auto;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .empty { color: var(--muted); padding: 6px 0; }
+  a { color: var(--accent); overflow-wrap: anywhere; }
+  .collab {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .collab:last-child { border-bottom: 0; }
+  @media (max-width: 640px) {
+    body { padding: 12px; }
+    .panel { padding: 12px; }
+    .actions button { flex: 1 1 auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>OpenCode 3 Access Dashboard</h1>
+  <p class="muted">
+    Owner: <strong id="ownerName"></strong> ·
+    Requests: <span id="accessRepoName"></span> ·
+    Releases: <span id="distRepoName"></span>
+  </p>
+
+  <section class="panel" aria-labelledby="tokenTitle">
+    <h2 id="tokenTitle">GitHub token</h2>
+    <p class="muted">
+      Paste a GitHub token with access to both repositories (a classic token with <code>repo</code> scope, or a
+      fine-grained token with Issues read/write on the access repository and Administration read/write on the
+      releases repository). The token is stored in this browser's localStorage and is sent only to
+      <code>api.github.com</code>.
+    </p>
+    <label for="tokenInput">Token</label>
+    <div class="row">
+      <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
+      <button id="saveToken" type="button" class="primary">Save</button>
+      <button id="clearToken" type="button">Clear</button>
+      <button id="refreshBtn" type="button">Refresh</button>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="pendingTitle">
+    <h2 id="pendingTitle">Pending requests</h2>
+    <p class="muted">Approving sends a read-only invitation to the releases repository and closes the request. The requester's installer then continues automatically.</p>
+    <div id="requests"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="approvedTitle">
+    <h2 id="approvedTitle">Approved access</h2>
+    <p class="muted">People with read access to the releases repository. Revoking removes their access to new releases.</p>
+    <div id="collaborators"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var OWNER = "mobogreatthegreat";
+  var ACCESS_REPO = OWNER + "/opencode3-access";
+  var DIST_REPO = OWNER + "/opencode3-releases";
+  var TITLE_PREFIX = "Access request: ";
+  var TOKEN_KEY = "opencode3-dashboard-token";
+
+  var tokenInput = document.getElementById("tokenInput");
+  var statusEl = document.getElementById("status");
+  var requestsEl = document.getElementById("requests");
+  var collaboratorsEl = document.getElementById("collaborators");
+  var refreshBtn = document.getElementById("refreshBtn");
+  var saveTokenBtn = document.getElementById("saveToken");
+  var clearTokenBtn = document.getElementById("clearToken");
+
+  document.getElementById("ownerName").textContent = OWNER;
+  document.getElementById("accessRepoName").textContent = ACCESS_REPO;
+  document.getElementById("distRepoName").textContent = DIST_REPO;
+
+  function getToken() {
+    return (localStorage.getItem(TOKEN_KEY) || tokenInput.value || "").trim();
+  }
+
+  function setStatus(message, kind) {
+    statusEl.textContent = message || "";
+    statusEl.className = "status" + (kind ? " " + kind : "");
+  }
+
+  async function api(method, path, body) {
+    var token = getToken();
+    if (!token) throw new Error("Add a GitHub token first.");
+    var headers = {
+      Accept: "application/vnd.github+json",
+      Authorization: "Bearer " + token,
+      "X-GitHub-Api-Version": "2022-11-28"
+    };
+    var options = { method: method, headers: headers };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
+    }
+    var response = await fetch("https://api.github.com" + path, options);
+    if (response.status === 204) return null;
+    var text = await response.text();
+    var data = null;
+    if (text) {
+      try { data = JSON.parse(text); } catch (err) { data = null; }
+    }
+    if (!response.ok) {
+      var detail = data && data.message ? data.message : ("HTTP " + response.status);
+      throw new Error(detail);
+    }
+    return data;
+  }
+
+  function create(tag, className, text) {
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined && text !== null) el.textContent = text;
+    return el;
+  }
+
+  function usernameFromIssue(issue) {
+    var title = issue.title || "";
+    if (title.indexOf(TITLE_PREFIX) === 0) return title.slice(TITLE_PREFIX.length).trim();
+    return "";
+  }
+
+  async function approve(issue, username, buttons) {
+    buttons.forEach(function (b) { b.disabled = true; });
+    setStatus("Approving " + username + "…");
+    try {
+      await api("PUT", "/repos/" + DIST_REPO + "/collaborators/" + encodeURIComponent(username), { permission: "pull" });
+      await api("POST", "/repos/" + ACCESS_REPO + "/issues/" + issue.number + "/comments", {
+        body: "Approved — access granted. The installer will continue automatically."
+      });
+      await api("PATCH", "/repos/" + ACCESS_REPO + "/issues/" + issue.number, {
+        state: "closed",
+        state_reason: "completed"
+      });
+      setStatus("Approved " + username + ".", "ok");
+      await refresh();
+    } catch (err) {
+      setStatus("Could not approve " + username + ": " + err.message, "error");
+      buttons.forEach(function (b) { b.disabled = false; });
+    }
+  }
+
+  async function deny(issue, username, buttons) {
+    buttons.forEach(function (b) { b.disabled = true; });
+    setStatus("Denying " + username + "…");
+    try {
+      await api("POST", "/repos/" + ACCESS_REPO + "/issues/" + issue.number + "/comments", { body: "Denied." });
+      await api("PATCH", "/repos/" + ACCESS_REPO + "/issues/" + issue.number, {
+        state: "closed",
+        state_reason: "not_planned"
+      });
+      setStatus("Denied " + username + ".", "ok");
+      await refresh();
+    } catch (err) {
+      setStatus("Could not deny " + username + ": " + err.message, "error");
+      buttons.forEach(function (b) { b.disabled = false; });
+    }
+  }
+
+  async function revoke(username, button) {
+    if (!window.confirm("Revoke access for " + username + "?")) return;
+    button.disabled = true;
+    setStatus("Revoking " + username + "…");
+    try {
+      await api("DELETE", "/repos/" + DIST_REPO + "/collaborators/" + encodeURIComponent(username));
+      setStatus("Revoked " + username + ".", "ok");
+      await refresh();
+    } catch (err) {
+      setStatus("Could not revoke " + username + ": " + err.message, "error");
+      button.disabled = false;
+    }
+  }
+
+  function renderRequests(issues) {
+    requestsEl.textContent = "";
+    var usable = issues.filter(function (issue) {
+      return !issue.pull_request && typeof issue.title === "string" && issue.title.indexOf(TITLE_PREFIX) === 0;
+    });
+    if (usable.length === 0) {
+      requestsEl.appendChild(create("div", "empty", "No pending requests."));
+      return;
+    }
+    usable.forEach(function (issue) {
+      var username = usernameFromIssue(issue);
+      var card = create("article", "request");
+      card.appendChild(create("h3", "", "GitHub: " + (username || "(unknown)")));
+      var meta = create("div", "muted", "Issue #" + issue.number + " · opened " + (issue.created_at || ""));
+      card.appendChild(meta);
+      if (issue.body) card.appendChild(create("pre", "", issue.body));
+      if (issue.html_url) {
+        var link = create("a", "muted", "Open issue");
+        link.href = issue.html_url;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        card.appendChild(link);
+      }
+      var actions = create("div", "actions");
+      var approveBtn = create("button", "approve", "Approve");
+      approveBtn.type = "button";
+      var denyBtn = create("button", "deny", "Deny");
+      denyBtn.type = "button";
+      var buttons = [approveBtn, denyBtn];
+      if (!username) {
+        approveBtn.disabled = true;
+        denyBtn.disabled = true;
+      }
+      approveBtn.addEventListener("click", function () { approve(issue, username, buttons); });
+      denyBtn.addEventListener("click", function () { deny(issue, username, buttons); });
+      actions.appendChild(approveBtn);
+      actions.appendChild(denyBtn);
+      card.appendChild(actions);
+      requestsEl.appendChild(card);
+    });
+  }
+
+  function renderCollaborators(collaborators) {
+    collaboratorsEl.textContent = "";
+    if (!collaborators) {
+      collaboratorsEl.appendChild(create("div", "empty", "Could not load collaborators. The token may lack administration read access."));
+      return;
+    }
+    var people = collaborators.filter(function (person) { return person && person.login; });
+    if (people.length === 0) {
+      collaboratorsEl.appendChild(create("div", "empty", "No approved users."));
+      return;
+    }
+    people.forEach(function (person) {
+      var row = create("div", "collab");
+      var name = create("span", "", person.login);
+      var button = create("button", "deny", "Revoke");
+      button.type = "button";
+      button.addEventListener("click", function () { revoke(person.login, button); });
+      row.appendChild(name);
+      row.appendChild(button);
+      collaboratorsEl.appendChild(row);
+    });
+  }
+
+  async function refresh() {
+    if (!getToken()) {
+      setStatus("Add a GitHub token to load requests.", "error");
+      return;
+    }
+    refreshBtn.disabled = true;
+    setStatus("Loading…");
+    try {
+      var issues = await api("GET", "/repos/" + ACCESS_REPO + "/issues?state=open&per_page=100");
+      var collaborators = null;
+      try {
+        collaborators = await api("GET", "/repos/" + DIST_REPO + "/collaborators?per_page=100&affiliation=all");
+      } catch (err) {
+        collaborators = null;
+      }
+      renderRequests(Array.isArray(issues) ? issues : []);
+      renderCollaborators(collaborators);
+      setStatus("Loaded.", "ok");
+    } catch (err) {
+      setStatus("Could not load: " + err.message, "error");
+      requestsEl.textContent = "";
+      collaboratorsEl.textContent = "";
+    } finally {
+      refreshBtn.disabled = false;
+    }
+  }
+
+  saveTokenBtn.addEventListener("click", function () {
+    var value = tokenInput.value.trim();
+    if (!value) {
+      setStatus("Enter a token first.", "error");
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, value);
+    tokenInput.value = value;
+    setStatus("Token saved in this browser.", "ok");
+    refresh();
+  });
+
+  clearTokenBtn.addEventListener("click", function () {
+    localStorage.removeItem(TOKEN_KEY);
+    tokenInput.value = "";
+    requestsEl.textContent = "";
+    collaboratorsEl.textContent = "";
+    setStatus("Token cleared.", "ok");
+  });
+
+  refreshBtn.addEventListener("click", function () { refresh(); });
+
+  var stored = localStorage.getItem(TOKEN_KEY);
+  if (stored) {
+    tokenInput.value = stored;
+    refresh();
+  }
+})();
+</script>
+</body>
+</html>
