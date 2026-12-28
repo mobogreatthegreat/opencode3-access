@@ -4,155 +4,137 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Download the opencode3 installer.">
-<title>opencode3 — Download</title>
+<title>opencode3 — download</title>
 <style>
   :root {
-    color-scheme: dark light;
-    --bg-1: #0b1020;
-    --bg-2: #11182c;
-    --card: rgba(255, 255, 255, 0.06);
-    --border: rgba(255, 255, 255, 0.14);
-    --text: #f5f7ff;
-    --muted: rgba(235, 240, 255, 0.68);
-    --accent: #7aa2ff;
-    --accent-2: #5b8cff;
-    --ring: rgba(122, 162, 255, 0.55);
+    color-scheme: light dark;
+    --bg: #f7f5f0;
+    --ink: #171716;
+    --muted: #6b675f;
+    --line: #d8d4cb;
+    --soft: #efede6;
+    --focus: #2f5fd0;
   }
-  @media (prefers-color-scheme: light) {
+  @media (prefers-color-scheme: dark) {
     :root {
-      --bg-1: #f4f6fb;
-      --bg-2: #e8edf8;
-      --card: rgba(255, 255, 255, 0.86);
-      --border: rgba(18, 28, 54, 0.12);
-      --text: #121a2e;
-      --muted: rgba(18, 26, 46, 0.66);
-      --accent: #2f62e8;
-      --accent-2: #1f4fd8;
-      --ring: rgba(47, 98, 232, 0.35);
+      --bg: #111110;
+      --ink: #eeebe3;
+      --muted: #9a958b;
+      --line: #2d2c29;
+      --soft: #1a1917;
+      --focus: #8fb0ff;
     }
   }
   * { box-sizing: border-box; }
   html, body { min-height: 100%; }
   body {
     margin: 0;
-    min-height: 100vh;
+    padding: 28px 18px 40px;
     display: flex;
-    align-items: center;
     justify-content: center;
-    padding: 24px 16px;
-    color: var(--text);
-    font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background:
-      radial-gradient(1100px 600px at 50% -10%, rgba(122, 162, 255, 0.22), transparent 60%),
-      linear-gradient(160deg, var(--bg-1), var(--bg-2));
-    overflow-x: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.55 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   }
-  main {
-    width: min(100%, 560px);
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 22px;
-    padding: 36px 28px 28px;
-    text-align: center;
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
-    backdrop-filter: blur(14px);
+  main { width: min(100%, 600px); margin: auto 0; }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
   }
-  .mark {
-    width: 52px;
-    height: 52px;
-    margin: 0 auto 18px;
-    display: grid;
-    place-items: center;
-    border-radius: 16px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: #fff;
-    font-weight: 800;
-    font-size: 20px;
-    letter-spacing: -0.04em;
-    box-shadow: 0 10px 30px rgba(47, 98, 232, 0.35);
+  .brand strong {
+    font: 700 1.05rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: -0.02em;
+  }
+  .brand span {
+    font: 400 0.78rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--muted);
   }
   h1 {
-    margin: 0 0 6px;
-    font-size: clamp(1.6rem, 5vw, 2rem);
+    margin: 40px 0 8px;
+    font-size: clamp(2rem, 7vw, 2.9rem);
+    line-height: 1.05;
+    font-weight: 500;
     letter-spacing: -0.03em;
   }
-  .sub {
-    margin: 0 auto 26px;
-    max-width: 40ch;
+  .lede {
+    margin: 0 0 30px;
+    max-width: 46ch;
     color: var(--muted);
-    font-size: 0.98rem;
+    font-size: 1.02rem;
   }
-  .downloads {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  .download {
+  .downloads { display: grid; gap: 10px; }
+  a.download {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 58px;
-    padding: 12px 16px;
-    border-radius: 14px;
-    border: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--text);
-    font-size: 0.98rem;
-    font-weight: 650;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 62px;
+    padding: 14px 16px;
+    border: 1px solid var(--ink);
+    border-radius: 4px;
+    color: var(--ink);
     text-decoration: none;
-    transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+    background: transparent;
+    transition: background 100ms linear, color 100ms linear;
   }
-  .download:hover { transform: translateY(-1px); border-color: var(--accent); background: rgba(122, 162, 255, 0.14); }
-  .download:active { transform: translateY(0); }
-  .download:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
-  .download svg { width: 20px; height: 20px; flex: none; opacity: 0.9; }
+  a.download:hover { background: var(--ink); color: var(--bg); }
+  a.download:active { transform: translateY(1px); }
+  a.download:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  a.download .os {
+    font: 600 0.98rem/1.2 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  a.download .file {
+    font: 400 0.82rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    opacity: 0.78;
+    white-space: nowrap;
+  }
   .note {
-    margin: 22px auto 0;
-    max-width: 44ch;
+    margin-top: 28px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
     color: var(--muted);
-    font-size: 0.86rem;
+    font-size: 0.88rem;
+    max-width: 54ch;
   }
-  .note code {
-    font: 0.85em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    padding: 1px 5px;
-    border-radius: 5px;
-    background: rgba(127, 127, 127, 0.18);
+  .note code, .lede code {
+    font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--soft);
+    padding: 1px 4px;
+    border-radius: 2px;
   }
-  .foot {
-    margin-top: 14px;
-    color: var(--muted);
-    font-size: 0.78rem;
-    opacity: 0.85;
-  }
-  @media (max-width: 520px) {
-    main { padding: 28px 18px 22px; border-radius: 18px; }
-    .downloads { grid-template-columns: 1fr; }
-    .download { min-height: 56px; }
+  @media (max-width: 460px) {
+    body { padding: 20px 16px 32px; }
+    h1 { margin-top: 30px; }
+    a.download { flex-direction: column; align-items: flex-start; gap: 4px; min-height: 64px; }
   }
 </style>
 </head>
 <body>
 <main>
-  <div class="mark" aria-hidden="true">o3</div>
-  <h1>opencode3</h1>
-  <p class="sub">Download the installer for your computer.</p>
+  <div class="brand">
+    <strong>opencode3</strong>
+    <span>installer</span>
+  </div>
+  <h1>Download</h1>
+  <p class="lede">Choose your platform. The installer requests access, then sets up <code>opencode3</code> once it is approved.</p>
   <div class="downloads">
     <a class="download" href="opencode3-access.sh" download="opencode3-access.sh">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>
-      Linux / macOS
+      <span class="os">Linux / macOS</span>
+      <span class="file">opencode3-access.sh ↓</span>
     </a>
     <a class="download" href="opencode3-access.bat" download="opencode3-access.bat">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5 10.5 4v7H3z"/><path d="M12 3.7 21 2.5v8.5h-9z"/><path d="M3 12.5h7.5V20L3 18.5z"/><path d="M12 12.5h9v9l-9-1.2z"/></svg>
-      Windows
+      <span class="os">Windows</span>
+      <span class="file">opencode3-access.bat ↓</span>
     </a>
   </div>
   <p class="note">
-    Needs the GitHub CLI installed and signed in with <code>gh auth login</code>.
-    Run the downloaded file, wait for access to be approved, and opencode3 installs itself.
-    Update later with <code>opencode3 update</code>.
+    Needs the GitHub CLI installed and signed in: <code>gh auth login</code>. Run the downloaded file and wait for
+    approval. After that, <code>opencode3 update</code> keeps it current.
   </p>
-  <p class="foot">You need a GitHub account.</p>
 </main>
 </body>
 </html>

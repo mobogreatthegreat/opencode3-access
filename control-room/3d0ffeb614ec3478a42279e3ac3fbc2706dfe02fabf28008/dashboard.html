@@ -1,164 +1,292 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta name="robots" content="noindex, nofollow">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenCode 3 Access Dashboard</title>
+<meta name="robots" content="noindex, nofollow">
+<title>OpenCode 3 — Access Dashboard</title>
 <style>
   :root {
-    color-scheme: light dark;
-    --bg: #f6f7f9;
-    --card: #ffffff;
-    --text: #1b1f24;
-    --muted: #5d6673;
-    --border: #d8dde4;
-    --accent: #2563eb;
-    --green: #15803d;
-    --red: #b91c1c;
-    --radius: 10px;
+    color-scheme: dark light;
+    --bg-1: #0b1020;
+    --bg-2: #11182c;
+    --card: rgba(255, 255, 255, 0.06);
+    --card-strong: rgba(255, 255, 255, 0.09);
+    --border: rgba(255, 255, 255, 0.14);
+    --text: #f5f7ff;
+    --muted: rgba(235, 240, 255, 0.66);
+    --accent: #7aa2ff;
+    --accent-2: #5b8cff;
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.16);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.12);
+    --ring: rgba(122, 162, 255, 0.55);
+    --input-bg: rgba(0, 0, 0, 0.22);
+    --radius: 16px;
+    --shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
   }
-  @media (prefers-color-scheme: dark) {
+  @media (prefers-color-scheme: light) {
     :root {
-      --bg: #101418;
-      --card: #181e25;
-      --text: #e6edf3;
-      --muted: #9aa7b4;
-      --border: #2c3641;
-      --accent: #60a5fa;
-      --green: #4ade80;
-      --red: #f87171;
+      --bg-1: #f4f6fb;
+      --bg-2: #e8edf8;
+      --card: rgba(255, 255, 255, 0.88);
+      --card-strong: rgba(255, 255, 255, 0.96);
+      --border: rgba(18, 28, 54, 0.12);
+      --text: #121a2e;
+      --muted: rgba(18, 26, 46, 0.64);
+      --accent: #2f62e8;
+      --accent-2: #1f4fd8;
+      --green: #15803d;
+      --green-bg: rgba(21, 128, 61, 0.1);
+      --red: #b91c1c;
+      --red-bg: rgba(185, 28, 28, 0.08);
+      --ring: rgba(47, 98, 232, 0.35);
+      --input-bg: rgba(255, 255, 255, 0.8);
+      --shadow: 0 24px 70px rgba(30, 50, 100, 0.14);
     }
   }
   * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
   body {
     margin: 0;
-    padding: 16px;
-    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
+    padding: clamp(14px, 3vw, 36px) clamp(12px, 3vw, 24px) 48px;
     color: var(--text);
+    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(1100px 600px at 50% -10%, rgba(122, 162, 255, 0.22), transparent 60%),
+      linear-gradient(160deg, var(--bg-1), var(--bg-2));
+    background-attachment: fixed;
     overflow-x: hidden;
   }
-  main { max-width: 860px; margin: 0 auto; }
-  h1 { font-size: 1.35rem; margin: 0 0 4px; }
-  h2 { font-size: 1.05rem; margin: 0 0 10px; }
-  .muted { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+  }
+  .mark {
+    width: 46px;
+    height: 46px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.04em;
+    box-shadow: 0 10px 30px rgba(47, 98, 232, 0.35);
+  }
+  header .titles { flex: 1 1 220px; min-width: 0; }
+  h1 { margin: 0; font-size: clamp(1.35rem, 4vw, 1.7rem); letter-spacing: -0.03em; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
   .panel {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 14px;
-    margin: 14px 0;
+    padding: clamp(14px, 2.5vw, 20px);
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(14px);
   }
-  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  h2 { margin: 0; font-size: 1.02rem; letter-spacing: -0.01em; }
+  .count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--card-strong);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 650;
+  }
+  .muted { color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; }
+  .panel .hint { margin: 0 0 12px; }
+  .field-label { display: block; font-weight: 650; font-size: 0.88rem; margin: 0 0 6px; }
   input[type="password"], input[type="text"] {
     width: 100%;
-    min-height: 44px;
+    min-height: 46px;
     padding: 10px 12px;
     font-size: 16px;
-    border-radius: 8px;
+    border-radius: 11px;
     border: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--input-bg);
     color: var(--text);
+    outline: none;
   }
+  input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .row > input { flex: 1 1 220px; min-width: 0; }
   button {
     min-height: 44px;
     padding: 10px 16px;
-    border-radius: 8px;
+    border-radius: 11px;
     border: 1px solid var(--border);
-    background: var(--card);
+    background: var(--card-strong);
     color: var(--text);
-    font-size: 15px;
-    font-weight: 600;
+    font: inherit;
+    font-weight: 650;
+    font-size: 0.92rem;
     cursor: pointer;
+    transition: transform 120ms ease, background 120ms ease, border-color 120ms ease, opacity 120ms ease;
   }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.approve { background: var(--green); border-color: var(--green); color: #fff; }
-  button.deny { background: transparent; border-color: var(--red); color: var(--red); }
-  button:disabled { opacity: 0.55; cursor: default; }
-  .status { min-height: 22px; margin-top: 8px; overflow-wrap: anywhere; }
+  button:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--accent); }
+  button:active:not(:disabled) { transform: translateY(0); }
+  button:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; color: #fff; }
+  button.approve { background: var(--green); border-color: transparent; color: #06251a; }
+  @media (prefers-color-scheme: dark) { button.approve { color: #04261a; } }
+  button.deny { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); background: transparent; }
+  button.deny:hover:not(:disabled) { background: var(--red-bg); border-color: var(--red); }
+  button.ghost { background: transparent; }
+  .status { min-height: 22px; margin-top: 10px; font-size: 0.88rem; overflow-wrap: anywhere; }
   .status.error { color: var(--red); }
   .status.ok { color: var(--green); }
+  .empty {
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    padding: 18px 14px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
   .request {
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 12px;
-    margin: 10px 0;
+    background: var(--card-strong);
+    border-radius: 13px;
+    padding: 14px;
+    margin: 10px 0 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
   }
-  .request h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+  .person { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .avatar {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-weight: 750;
+    font-size: 0.9rem;
+    color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    text-transform: uppercase;
+  }
+  .avatar.small { width: 30px; height: 30px; font-size: 0.78rem; }
+  .who { min-width: 0; }
+  .who strong { display: block; font-size: 0.98rem; overflow-wrap: anywhere; }
+  .who span { display: block; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
   .request pre {
     margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font: 0.85rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font: 0.8rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     color: var(--muted);
-    max-height: 140px;
+    max-height: 130px;
     overflow: auto;
   }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .empty { color: var(--muted); padding: 6px 0; }
-  a { color: var(--accent); overflow-wrap: anywhere; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .actions .spacer { flex: 1; }
+  .actions a { color: var(--accent); font-size: 0.82rem; text-decoration: none; overflow-wrap: anywhere; }
+  .actions a:hover { text-decoration: underline; }
   .collab {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     gap: 10px;
     flex-wrap: wrap;
-    padding: 8px 0;
+    padding: 9px 0;
     border-bottom: 1px solid var(--border);
   }
   .collab:last-child { border-bottom: 0; }
-  @media (max-width: 640px) {
-    body { padding: 12px; }
-    .panel { padding: 12px; }
-    .actions button { flex: 1 1 auto; }
+  .collab button { min-height: 38px; padding: 7px 12px; font-size: 0.85rem; }
+  .footnote { color: var(--muted); font-size: 0.78rem; margin-top: 10px; }
+  code {
+    font: 0.85em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(127, 127, 127, 0.18);
+  }
+  @media (max-width: 560px) {
+    header { gap: 11px; margin-bottom: 16px; }
+    .mark { width: 40px; height: 40px; border-radius: 12px; font-size: 16px; }
+    .row > button { flex: 1 1 auto; }
+    .actions button { flex: 1 1 120px; }
+    .actions .spacer { display: none; }
+    .actions a { flex-basis: 100%; }
+    .collab { align-items: flex-start; }
   }
 </style>
 </head>
 <body>
-<main>
-  <h1>OpenCode 3 Access Dashboard</h1>
-  <p class="muted">
-    Owner: <strong id="ownerName"></strong> ·
-    Requests: <span id="accessRepoName"></span> ·
-    Releases: <span id="distRepoName"></span>
-  </p>
+<div class="wrap">
+  <header>
+    <div class="mark" aria-hidden="true">o3</div>
+    <div class="titles">
+      <h1>opencode3 access</h1>
+      <p>Approve people for <span id="distRepoName"></span></p>
+    </div>
+  </header>
 
   <section class="panel" aria-labelledby="tokenTitle">
-    <h2 id="tokenTitle">GitHub token</h2>
-    <p class="muted">
-      Paste a GitHub token with access to both repositories (a classic token with <code>repo</code> scope, or a
-      fine-grained token with Issues read/write on the access repository and Administration read/write on the
-      releases repository). The token is stored in this browser's localStorage and is sent only to
-      <code>api.github.com</code>.
+    <div class="panel-head"><h2 id="tokenTitle">GitHub token</h2></div>
+    <p class="muted hint">
+      Needs Issues read/write on <span id="accessRepoName"></span> and Administration read/write on
+      <span id="distRepoName"></span> (a classic token with <code>repo</code> scope works). Stored only in
+      this browser and sent only to <code>api.github.com</code>.
     </p>
-    <label for="tokenInput">Token</label>
+    <label class="field-label" for="tokenInput">Token</label>
     <div class="row">
       <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
       <button id="saveToken" type="button" class="primary">Save</button>
-      <button id="clearToken" type="button">Clear</button>
+      <button id="clearToken" type="button" class="ghost">Clear</button>
       <button id="refreshBtn" type="button">Refresh</button>
     </div>
     <div id="status" class="status" role="status" aria-live="polite"></div>
   </section>
 
   <section class="panel" aria-labelledby="pendingTitle">
-    <h2 id="pendingTitle">Pending requests</h2>
-    <p class="muted">Approving sends a read-only invitation to the releases repository and closes the request. The requester's installer then continues automatically.</p>
+    <div class="panel-head">
+      <h2 id="pendingTitle">Pending requests</h2>
+      <span id="pendingCount" class="count">0</span>
+    </div>
+    <p class="muted hint">
+      Approving invites the person to the releases repo with read access and closes the request; their
+      waiting installer continues automatically.
+    </p>
     <div id="requests"></div>
   </section>
 
   <section class="panel" aria-labelledby="approvedTitle">
-    <h2 id="approvedTitle">Approved access</h2>
-    <p class="muted">People with read access to the releases repository. Revoking removes their access to new releases.</p>
+    <div class="panel-head">
+      <h2 id="approvedTitle">Approved access</h2>
+      <span id="approvedCount" class="count">0</span>
+    </div>
+    <p class="muted hint">People who can download releases and run <code>opencode3 update</code>.</p>
     <div id="collaborators"></div>
   </section>
-</main>
+</div>
 
 <script>
 (function () {
@@ -177,8 +305,9 @@
   var refreshBtn = document.getElementById("refreshBtn");
   var saveTokenBtn = document.getElementById("saveToken");
   var clearTokenBtn = document.getElementById("clearToken");
+  var pendingCountEl = document.getElementById("pendingCount");
+  var approvedCountEl = document.getElementById("approvedCount");
 
-  document.getElementById("ownerName").textContent = OWNER;
   document.getElementById("accessRepoName").textContent = ACCESS_REPO;
   document.getElementById("distRepoName").textContent = DIST_REPO;
 
@@ -223,6 +352,17 @@
     if (className) el.className = className;
     if (text !== undefined && text !== null) el.textContent = text;
     return el;
+  }
+
+  function initial(name) {
+    return (name || "?").trim().charAt(0).toUpperCase() || "?";
+  }
+
+  function formatDate(value) {
+    if (!value) return "";
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return String(value);
+    return date.toLocaleString();
   }
 
   function usernameFromIssue(issue) {
@@ -287,6 +427,7 @@
     var usable = issues.filter(function (issue) {
       return !issue.pull_request && typeof issue.title === "string" && issue.title.indexOf(TITLE_PREFIX) === 0;
     });
+    pendingCountEl.textContent = String(usable.length);
     if (usable.length === 0) {
       requestsEl.appendChild(create("div", "empty", "No pending requests."));
       return;
@@ -294,17 +435,17 @@
     usable.forEach(function (issue) {
       var username = usernameFromIssue(issue);
       var card = create("article", "request");
-      card.appendChild(create("h3", "", "GitHub: " + (username || "(unknown)")));
-      var meta = create("div", "muted", "Issue #" + issue.number + " · opened " + (issue.created_at || ""));
-      card.appendChild(meta);
+
+      var person = create("div", "person");
+      person.appendChild(create("div", "avatar", initial(username)));
+      var who = create("div", "who");
+      who.appendChild(create("strong", "", username || "(unknown user)"));
+      who.appendChild(create("span", "", "Request #" + issue.number + (issue.created_at ? " · " + formatDate(issue.created_at) : "")));
+      person.appendChild(who);
+      card.appendChild(person);
+
       if (issue.body) card.appendChild(create("pre", "", issue.body));
-      if (issue.html_url) {
-        var link = create("a", "muted", "Open issue");
-        link.href = issue.html_url;
-        link.target = "_blank";
-        link.rel = "noreferrer";
-        card.appendChild(link);
-      }
+
       var actions = create("div", "actions");
       var approveBtn = create("button", "approve", "Approve");
       approveBtn.type = "button";
@@ -319,6 +460,14 @@
       denyBtn.addEventListener("click", function () { deny(issue, username, buttons); });
       actions.appendChild(approveBtn);
       actions.appendChild(denyBtn);
+      actions.appendChild(create("span", "spacer"));
+      if (issue.html_url) {
+        var link = create("a", "", "View issue");
+        link.href = issue.html_url;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        actions.appendChild(link);
+      }
       card.appendChild(actions);
       requestsEl.appendChild(card);
     });
@@ -327,21 +476,29 @@
   function renderCollaborators(collaborators) {
     collaboratorsEl.textContent = "";
     if (!collaborators) {
-      collaboratorsEl.appendChild(create("div", "empty", "Could not load collaborators. The token may lack administration read access."));
+      approvedCountEl.textContent = "0";
+      collaboratorsEl.appendChild(create("div", "empty", "Could not load collaborators. The token may lack administration access to the releases repo."));
       return;
     }
     var people = collaborators.filter(function (person) { return person && person.login; });
+    approvedCountEl.textContent = String(people.length);
     if (people.length === 0) {
-      collaboratorsEl.appendChild(create("div", "empty", "No approved users."));
+      collaboratorsEl.appendChild(create("div", "empty", "No approved users yet."));
       return;
     }
     people.forEach(function (person) {
       var row = create("div", "collab");
-      var name = create("span", "", person.login);
+      var who = create("div", "person");
+      who.appendChild(create("div", "avatar small", initial(person.login)));
+      var info = create("div", "who");
+      info.appendChild(create("strong", "", person.login));
+      var role = person.role_name || (person.permissions && person.permissions.admin ? "admin" : "collaborator");
+      info.appendChild(create("span", "", role));
+      who.appendChild(info);
       var button = create("button", "deny", "Revoke");
       button.type = "button";
       button.addEventListener("click", function () { revoke(person.login, button); });
-      row.appendChild(name);
+      row.appendChild(who);
       row.appendChild(button);
       collaboratorsEl.appendChild(row);
     });
@@ -350,6 +507,10 @@
   async function refresh() {
     if (!getToken()) {
       setStatus("Add a GitHub token to load requests.", "error");
+      requestsEl.textContent = "";
+      collaboratorsEl.textContent = "";
+      pendingCountEl.textContent = "0";
+      approvedCountEl.textContent = "0";
       return;
     }
     refreshBtn.disabled = true;
@@ -369,6 +530,8 @@
       setStatus("Could not load: " + err.message, "error");
       requestsEl.textContent = "";
       collaboratorsEl.textContent = "";
+      pendingCountEl.textContent = "0";
+      approvedCountEl.textContent = "0";
     } finally {
       refreshBtn.disabled = false;
     }
@@ -391,6 +554,8 @@
     tokenInput.value = "";
     requestsEl.textContent = "";
     collaboratorsEl.textContent = "";
+    pendingCountEl.textContent = "0";
+    approvedCountEl.textContent = "0";
     setStatus("Token cleared.", "ok");
   });
 
