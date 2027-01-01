@@ -6,10 +6,11 @@
 #   2. Sends an access request to the owner as an issue in the public
 #      opencode3-access repository.
 #   3. Waits while the owner approves or denies it in their dashboard.
-#   4. Once approved, downloads the compiled opencode3 binary for the machine,
-#      verifies its checksum, and sets up the opencode3 command on PATH.
+#   4. Once approved, downloads the compiled opencode3 binary for the machine and
+#      the full source archive, verifies their checksums, and sets up the opencode3
+#      command on PATH.
 #   5. Later, "opencode3 update" checks the private opencode3-releases repository
-#      and installs the newest build.
+#      and installs the newest build and source archive, removing the old ones.
 #
 # Nothing here contains a server address or personal IP: all traffic goes to
 # github.com through the authenticated GitHub CLI.
@@ -46,6 +47,10 @@ Options:
   --no-modify-path    Do not add the launcher directory to your shell configuration
   -h, --help          Show this help
 
+This installer may open a public issue in mobogreatthegreat/opencode3-access with your GitHub
+username, platform/architecture, and UTC request time. During setup it also runs the downloaded
+opencode3 executable with --version to verify it works.
+
 Requirements: GitHub CLI (https://cli.github.com) signed in with "gh auth login".
 USAGE
 }
@@ -75,6 +80,10 @@ done
 case "$timeout_secs" in ''|*[!0-9]*) die "--timeout must be a number of seconds" 2 ;; esac
 case "$poll_secs" in ''|*[!0-9]*) die "--poll must be a number of seconds" 2 ;; esac
 [ "$poll_secs" -gt 0 ] || die "--poll must be greater than zero" 2
+
+platform="$(uname -s 2>/dev/null || echo unknown) $(uname -m 2>/dev/null || echo unknown)"
+info "If access is not already granted, this opens a public issue in ${ACCESS_REPO} with your GitHub username, platform (${platform}), and UTC request time."
+info "During setup the downloaded opencode3 executable is run with --version to verify it works."
 
 OC3_HOME="${oc3_home_opt:-${OPENCODE3_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/opencode3}}"
 BIN_DIR="${bin_dir_opt:-${OPENCODE3_BIN_DIR:-$HOME/.local/bin}}"
@@ -118,8 +127,8 @@ else
     info "An open access request already exists (#${issue_number})."
   else
     info "Sending an access request to ${OWNER}..."
-    body=$(printf 'GitHub username: %s\nPlatform: %s %s\nRequested: %s\n\nAutomated access request from the opencode3 installer.\n' \
-      "$username" "$(uname -s 2>/dev/null || echo unknown)" "$(uname -m 2>/dev/null || echo unknown)" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')")
+    body=$(printf 'GitHub username: %s\nPlatform: %s\nRequested: %s\n\nAutomated access request from the opencode3 installer.\n' \
+      "$username" "$platform" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')")
     issue_url=$(gh issue create -R "$ACCESS_REPO" --title "Access request: $username" --body "$body" 2>&1) || die "Could not send the access request: $issue_url" 1
     issue_url=$(printf '%s\n' "$issue_url" | tail -n1)
     issue_number=${issue_url##*/}
@@ -210,6 +219,17 @@ info() { printf '%s==>%s %s\n' "$C_CYAN" "$C_RESET" "$*"; }
 ok() { printf '%s%s%s\n' "$C_GREEN" "$*" "$C_RESET"; }
 warn() { printf '%swarning:%s %s\n' "$C_YELLOW" "$C_RESET" "$*" >&2; }
 die() { printf '%serror:%s %s\n' "$C_RED" "$C_RESET" "$1" >&2; exit "${2:-1}"; }
+
+print_release_notes() {
+  local body
+  if ! body=$(gh api "$release_endpoint" --jq .body 2>/dev/null) || [ -z "$body" ]; then
+    return 0
+  fi
+  printf '\n%s────────────────────────────────────────%s\n' "$C_CYAN" "$C_RESET"
+  printf '%sWhat'"'"'s new in %s%s\n' "$C_CYAN" "$tag" "$C_RESET"
+  printf '%s────────────────────────────────────────%s\n\n' "$C_CYAN" "$C_RESET"
+  printf '%s\n\n' "$body"
+}
 
 check_only=0
 force=0
@@ -333,9 +353,55 @@ asset_candidates() {
 assets=$(gh api "$release_endpoint" --jq '.assets[].name' 2>/dev/null || true)
 [ -n "$assets" ] || die "Release ${tag} has no downloadable assets." 5
 
+source_asset="opencode3-source.zip"
+source_dir="$OC3_HOME/source"
+source_dest="$source_dir/$source_asset"
+source_available=0
+if printf '%s\n' "$assets" | grep -Fxq "$source_asset"; then
+  source_available=1
+fi
+
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/opencode3-update.XXXXXX")
-trap 'rm -rf "$tmpdir"' EXIT
-mkdir -p "$OC3_HOME/bin"
+bin_target="$OC3_HOME/bin/opencode"
+bin_backup="$OC3_HOME/bin/.opencode.old.$$"
+tmpbin="$OC3_HOME/bin/.opencode.new.$$"
+source_tmp="$source_dir/.$source_asset.new.$$"
+source_backup="$source_dir/.$source_asset.old.$$"
+version_tmp="$OC3_HOME/.VERSION.new.$$"
+cleanup() { rm -rf "$tmpdir"; rm -f "$tmpbin" "$source_tmp" "$version_tmp"; }
+trap cleanup EXIT
+mkdir -p "$OC3_HOME/bin" "$source_dir"
+# Remove stale temporary copies from interrupted updates.
+rm -f "$OC3_HOME/bin"/.opencode.new.* "$source_dir"/.opencode3-source.zip.new.* "$OC3_HOME"/.VERSION.new.* 2>/dev/null || true
+
+bin_changed=0
+source_changed=0
+bin_had_old=0
+source_had_old=0
+fail_install() {
+  local msg=$1 restored=1
+  if [ "$source_changed" = 1 ]; then
+    if [ "$source_had_old" = 1 ] && [ -e "$source_backup" ]; then
+      mv -f "$source_backup" "$source_dest" 2>/dev/null || restored=0
+    else
+      rm -f "$source_dest" 2>/dev/null || restored=0
+    fi
+    source_changed=0
+  fi
+  if [ "$bin_changed" = 1 ]; then
+    if [ "$bin_had_old" = 1 ] && [ -e "$bin_backup" ]; then
+      mv -f "$bin_backup" "$bin_target" 2>/dev/null || restored=0
+    else
+      rm -f "$bin_target" 2>/dev/null || restored=0
+    fi
+    bin_changed=0
+  fi
+  rm -f "$bin_backup" "$source_backup" 2>/dev/null || true
+  if [ "$restored" = 1 ]; then
+    die "$msg The previous build was kept. Close any running opencode3 processes and run opencode3 update again." 1
+  fi
+  die "$msg The previous build could not be restored automatically. Close any running opencode3 processes and run opencode3 update again." 1
+}
 
 installed_ok=0
 seen=""
@@ -364,16 +430,80 @@ while IFS= read -r asset; do
   if [ "$actual" != "$expected" ]; then
     die "Checksum mismatch for ${asset} (expected ${expected}, got ${actual})." 1
   fi
-  tmpbin="$OC3_HOME/bin/.opencode.new.$$"
-  cp "$tmpdir/$asset" "$tmpbin"
-  chmod 755 "$tmpbin"
+  cp "$tmpdir/$asset" "$tmpbin" || die "Could not stage ${asset} in $OC3_HOME/bin." 1
+  chmod 755 "$tmpbin" || die "Could not make ${asset} executable." 1
   if ! "$tmpbin" --version >/dev/null 2>&1; then
     rm -f "$tmpbin"
     warn "${asset} does not run on this machine; trying another build if one exists."
     continue
   fi
-  mv -f "$tmpbin" "$OC3_HOME/bin/opencode"
-  printf '%s\n' "$tag" > "$OC3_HOME/VERSION"
+
+  if [ "$source_available" = 1 ]; then
+    info "Downloading ${source_asset} (${tag})..."
+    rm -f "$tmpdir/$source_asset"
+    if ! gh release download "$tag" -R "$DIST_REPO" -p "$source_asset" -D "$tmpdir" --clobber >/dev/null 2>&1; then
+      die "Could not download ${source_asset} from release ${tag}." 5
+    fi
+    source_expected=$(awk -v name="$source_asset" '{ f=$2; sub(/^\*/, "", f); if (f==name) { print $1; exit } }' "$tmpdir/SHA256SUMS" 2>/dev/null || true)
+    if [ -z "$source_expected" ]; then
+      die "SHA256SUMS has no entry for ${source_asset} in release ${tag}." 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+      source_actual=$(sha256sum "$tmpdir/$source_asset" | awk '{print $1}')
+    elif command -v shasum >/dev/null 2>&1; then
+      source_actual=$(shasum -a 256 "$tmpdir/$source_asset" | awk '{print $1}')
+    else
+      die "Neither sha256sum nor shasum is available to verify the download." 1
+    fi
+    if [ "$source_actual" != "$source_expected" ]; then
+      die "Checksum mismatch for ${source_asset} (expected ${source_expected}, got ${source_actual})." 1
+    fi
+    cp "$tmpdir/$source_asset" "$source_tmp" || die "Could not stage ${source_asset} in $source_dir." 1
+  else
+    warn "Release ${tag} does not include ${source_asset}; no source archive will be installed."
+  fi
+
+  printf '%s\n' "$tag" > "$version_tmp" || die "Could not write the new opencode3 version." 1
+
+  bin_changed=0
+  source_changed=0
+  bin_had_old=0
+  source_had_old=0
+  if [ -e "$bin_target" ]; then
+    if ! ln "$bin_target" "$bin_backup" 2>/dev/null; then
+      cp -p "$bin_target" "$bin_backup" || die "Could not back up the existing opencode executable." 1
+    fi
+    bin_had_old=1
+  fi
+  if [ -e "$source_dest" ]; then
+    if ! ln "$source_dest" "$source_backup" 2>/dev/null; then
+      cp -p "$source_dest" "$source_backup" || die "Could not back up ${source_asset}." 1
+    fi
+    source_had_old=1
+  fi
+
+  if [ "$source_available" = 1 ]; then
+    mv -f "$source_tmp" "$source_dest" || fail_install "Could not install ${source_asset} in $source_dir."
+    source_changed=1
+  fi
+  mv -f "$tmpbin" "$bin_target" || fail_install "Could not replace opencode in $OC3_HOME/bin."
+  bin_changed=1
+  # VERSION records a completed install, so write it last.
+  mv -f "$version_tmp" "$OC3_HOME/VERSION" || fail_install "Could not update $OC3_HOME/VERSION."
+
+  bin_changed=0
+  source_changed=0
+  bin_had_old=0
+  source_had_old=0
+  rm -f "$bin_backup" "$source_backup" 2>/dev/null || true
+  if [ "$source_available" != 1 ]; then
+    rm -f "$source_dest" 2>/dev/null || true
+  fi
+  for stale in "$source_dir"/*.zip; do
+    [ -e "$stale" ] || continue
+    [ "$stale" = "$source_dest" ] && continue
+    rm -f "$stale" 2>/dev/null || true
+  done
   installed_ok=1
   break
 done < <(asset_candidates)
@@ -387,7 +517,11 @@ if [ -n "$installed" ] && [ "$installed" != "$tag" ]; then
 else
   ok "opencode3 installed: ${tag}"
 fi
+print_release_notes
 OC3_UPDATE_EOF
+
+info "Downloading the latest opencode3 build..."
+bash "$OC3_HOME/update.sh" --force || die "opencode3 download or installation failed." 1
 
 wrapper="$BIN_DIR/opencode3"
 if [ -e "$wrapper" ] && ! grep -Fq 'opencode3 launcher' "$wrapper" 2>/dev/null; then
@@ -411,9 +545,6 @@ exec "\$OC3_HOME/bin/opencode" "\$@"
 OC3_WRAPPER_EOF
 
 ensure_path
-
-info "Downloading the latest opencode3 build..."
-bash "$OC3_HOME/update.sh" --force || die "opencode3 download or installation failed." 1
 
 version_out=$("$OC3_HOME/bin/opencode" --version 2>/dev/null | head -n1 || true)
 if [ -n "$version_out" ]; then

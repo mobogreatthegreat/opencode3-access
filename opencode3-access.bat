@@ -6,10 +6,11 @@ rem   1. Reads their GitHub username through the GitHub CLI ("gh", must be signe
 rem   2. Sends an access request to the owner as an issue in the public
 rem      opencode3-access repository.
 rem   3. Waits while the owner approves or denies it in their dashboard.
-rem   4. Once approved, downloads the compiled opencode3 binary for the machine,
-rem      verifies its checksum, and sets up the opencode3 command on PATH.
+rem   4. Once approved, downloads the compiled opencode3 binary for the machine and
+rem      the full source archive, verifies their checksums, and sets up the opencode3
+rem      command on PATH.
 rem   5. Later, "opencode3 update" checks the private opencode3-releases repository
-rem      and installs the newest build.
+rem      and installs the newest build and source archive, removing the old ones.
 rem
 rem Nothing here contains a server address or personal IP: all traffic goes to
 rem github.com through the authenticated GitHub CLI.
@@ -18,7 +19,7 @@ rem Usage: opencode3-access.bat [--timeout SECONDS] [--poll SECONDS] [--home DIR
 rem                              [--bin-dir DIR] [--no-modify-path] [--help]
 setlocal
 set "OC3_ARGS=%*"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=[IO.File]::ReadAllText('%~f0'); $m='#__OC3_PS__'; $i=$s.IndexOf($m); if($i -lt 0){ Write-Host 'broken script' -ForegroundColor Red; exit 1 }; & ([scriptblock]::Create($s.Substring($i + $m.Length)))"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=[IO.File]::ReadAllText('%~f0'); $m='#__OC3_PS__'; $i=$s.LastIndexOf($m); if($i -lt 0){ Write-Host 'broken script' -ForegroundColor Red; exit 1 }; & ([scriptblock]::Create($s.Substring($i + $m.Length)))"
 exit /b %ERRORLEVEL%
 #__OC3_PS__
 $ErrorActionPreference = 'Continue'
@@ -41,6 +42,10 @@ function Show-Usage {
   Write-Host '  --bin-dir DIR       Where to put the opencode3.cmd launcher (default: <home>\bin)'
   Write-Host '  --no-modify-path    Do not add the launcher directory to your user PATH'
   Write-Host '  -h, --help          Show this help'
+  Write-Host ''
+  Write-Host 'This installer may open a public issue in mobogreatthegreat/opencode3-access with your'
+  Write-Host 'GitHub username, Windows architecture, and UTC request time. During setup it also runs'
+  Write-Host 'the downloaded opencode3 executable with --version to verify it works.'
   Write-Host ''
   Write-Host 'Requirements: GitHub CLI (https://cli.github.com) signed in with "gh auth login".'
 }
@@ -93,6 +98,11 @@ if ($PollSec -lt 1) { Write-Host 'error: --poll must be greater than zero' -Fore
 $Owner = 'mobogreatthegreat'
 $AccessRepo = $Owner + '/opencode3-access'
 $DistRepo = $Owner + '/opencode3-releases'
+$archLabel = $env:PROCESSOR_ARCHITECTURE
+if (-not $archLabel) { $archLabel = 'unknown' }
+
+Write-Info ('If access is not already granted, this opens a public issue in ' + $AccessRepo + ' with your GitHub username, Windows architecture (' + $archLabel + '), and UTC request time.')
+Write-Info 'During setup the downloaded opencode3 executable is run with --version to verify it works.'
 
 $localAppData = $env:LOCALAPPDATA
 if (-not $localAppData -and $env:USERPROFILE) { $localAppData = Join-Path $env:USERPROFILE 'AppData\Local' }
@@ -159,7 +169,7 @@ else {
   else {
     Write-Info "Sending an access request to $Owner..."
     $when = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    $body = 'GitHub username: ' + $username + "`nPlatform: Windows " + $env:PROCESSOR_ARCHITECTURE + "`nRequested: " + $when + "`n`nAutomated access request from the opencode3 installer."
+    $body = 'GitHub username: ' + $username + "`nPlatform: Windows " + $archLabel + "`nRequested: " + $when + "`n`nAutomated access request from the opencode3 installer."
     $urlRaw = & gh issue create -R $AccessRepo --title ('Access request: ' + $username) --body $body 2>&1
     if ($LASTEXITCODE -ne 0) { Stop-WithError ('Could not send the access request: ' + [string]$urlRaw) 1 }
     $lines = @([string]$urlRaw -split "`n" | Where-Object { $_ -match '\S' })
@@ -192,7 +202,11 @@ New-Item -ItemType Directory -Path (Join-Path $Oc3Home 'bin') -Force | Out-Null
 New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[IO.File]::WriteAllText((Join-Path $Oc3Home 'config'), ('OWNER=' + $Owner + "`n" + 'DIST_REPO=' + $DistRepo + "`n"), $utf8NoBom)
+try {
+  [IO.File]::WriteAllText((Join-Path $Oc3Home 'config'), ('OWNER=' + $Owner + "`n" + 'DIST_REPO=' + $DistRepo + "`n"), $utf8NoBom)
+} catch {
+  Stop-WithError ('Could not write the opencode3 config in ' + $Oc3Home + ': ' + $_.Exception.Message) 1
+}
 
 $updateScript = @'
 # opencode3 update — downloads and installs the newest opencode3 build for this machine.
@@ -217,6 +231,49 @@ function Write-Info([string]$Message) { Write-Host "==> $Message" -ForegroundCol
 function Write-Ok([string]$Message) { Write-Host $Message -ForegroundColor Green }
 function Write-Warn([string]$Message) { Write-Host "warning: $Message" -ForegroundColor Yellow }
 function Stop-WithError([string]$Message, [int]$Code = 1) { Write-Host "error: $Message" -ForegroundColor Red; exit $Code }
+
+function Install-FileSafely {
+  param([string]$Staged, [string]$Target, [string]$Backup)
+  if ([IO.File]::Exists($Target)) {
+    [IO.File]::Replace($Staged, $Target, $Backup)
+  } else {
+    [IO.File]::Move($Staged, $Target)
+  }
+}
+
+function Restore-InstalledFile {
+  param([string]$Target, [string]$Backup, [bool]$HadOld)
+  try {
+    if ($HadOld) {
+      if ([IO.File]::Exists($Backup)) {
+        [IO.File]::Copy($Backup, $Target, $true)
+        Remove-Item -LiteralPath $Backup -Force -ErrorAction SilentlyContinue
+      }
+    } elseif ([IO.File]::Exists($Target)) {
+      Remove-Item -LiteralPath $Target -Force -ErrorAction SilentlyContinue
+    }
+    return $true
+  } catch {
+    return $false
+  }
+}
+
+function Write-ReleaseNotes([string]$TagName) {
+  $notes = ''
+  try {
+    $endpoint = 'repos/' + $DistRepo + '/releases/tags/' + $TagName
+    $raw = & gh api $endpoint --jq '.body' 2>$null
+    if ($LASTEXITCODE -eq 0 -and $raw) { $notes = ((@($raw) -join "`n")).Trim() }
+  } catch {}
+  if (-not $notes) { return }
+  Write-Host ''
+  Write-Host '────────────────────────────────────────' -ForegroundColor Cyan
+  Write-Host ("What's new in " + $TagName) -ForegroundColor Cyan
+  Write-Host '────────────────────────────────────────' -ForegroundColor Cyan
+  Write-Host ''
+  Write-Host $notes
+  Write-Host ''
+}
 
 $Check = $false
 $Force = $false
@@ -310,6 +367,8 @@ $arch = 'x64'
 if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { $arch = 'arm64' }
 $assetNames = @()
 foreach ($assetItem in @($release.assets)) { $assetNames += [string]$assetItem.name }
+$sourceAsset = 'opencode3-source.zip'
+$hasSource = $assetNames -contains $sourceAsset
 $candidates = @('opencode3-windows-' + $arch + '.exe')
 if ($assetNames -contains ('opencode3-windows-' + $arch + '-baseline.exe')) {
   $candidates += ('opencode3-windows-' + $arch + '-baseline.exe')
@@ -355,16 +414,96 @@ try {
       Write-Warn "$asset does not run on this machine; trying another build if one exists."
       continue
     }
-    $binDir = Join-Path $Oc3Home 'bin'
-    New-Item -ItemType Directory -Path $binDir -Force | Out-Null
-    $target = Join-Path $binDir 'opencode.exe'
-    try {
-      if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
-      Move-Item -LiteralPath $assetPath -Destination $target -Force
-    } catch {
-      Stop-WithError ("Could not replace " + $target + ". Close any running opencode3 windows and run opencode3 update again.") 1
+    $sourcePath = Join-Path $tmpDir $sourceAsset
+    if ($hasSource) {
+      Write-Info "Downloading $sourceAsset ($tag)..."
+      Remove-Item -LiteralPath $sourcePath -Force -ErrorAction SilentlyContinue
+      & gh release download $tag -R $DistRepo -p $sourceAsset -D $tmpDir --clobber *> $null
+      if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sourcePath)) {
+        Stop-WithError ("Could not download " + $sourceAsset + " from release " + $tag + ".") 5
+      }
+      $sourceExpected = $null
+      foreach ($line in Get-Content -LiteralPath $sumsPath) {
+        $parts = $line.Trim() -split '\s+'
+        if ($parts.Count -ge 2) {
+          $name = $parts[1].TrimStart('*')
+          if ($name -eq $sourceAsset) { $sourceExpected = $parts[0]; break }
+        }
+      }
+      if (-not $sourceExpected) {
+        Stop-WithError ("SHA256SUMS has no entry for " + $sourceAsset + " in release " + $tag + ".") 1
+      }
+      $sourceActual = (Get-FileHash -Algorithm SHA256 -LiteralPath $sourcePath).Hash
+      if ($sourceActual.ToLowerInvariant() -ne $sourceExpected.ToLowerInvariant()) {
+        Stop-WithError ("Checksum mismatch for " + $sourceAsset + " (expected $sourceExpected, got $sourceActual).") 1
+      }
+    } else {
+      Write-Warn ("Release " + $tag + " does not include " + $sourceAsset + "; no source archive will be installed.")
     }
-    [IO.File]::WriteAllText($versionFile, ($tag + "`n"))
+    $binDir = Join-Path $Oc3Home 'bin'
+    $sourceDir = Join-Path $Oc3Home 'source'
+    New-Item -ItemType Directory -Path $binDir -Force -ErrorAction Stop | Out-Null
+    New-Item -ItemType Directory -Path $sourceDir -Force -ErrorAction Stop | Out-Null
+    $target = Join-Path $binDir 'opencode.exe'
+    $sourceTarget = Join-Path $sourceDir $sourceAsset
+    $binStaged = Join-Path $binDir ('.opencode.exe.new.' + $PID)
+    $sourceStaged = Join-Path $sourceDir ('.' + $sourceAsset + '.new.' + $PID)
+    $binBackup = Join-Path $binDir ('.opencode.exe.old.' + $PID)
+    $sourceBackup = Join-Path $sourceDir ('.' + $sourceAsset + '.old.' + $PID)
+    $versionStaged = Join-Path $Oc3Home ('.VERSION.new.' + $PID)
+    $versionBackup = Join-Path $Oc3Home ('.VERSION.old.' + $PID)
+    Get-ChildItem -LiteralPath $binDir -File -Force -Filter '.opencode.exe.new.*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $binDir -File -Force -Filter '.opencode.exe.old.*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $sourceDir -File -Force -Filter '*.new.*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $sourceDir -File -Force -Filter '*.old.*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $Oc3Home -File -Force -Filter '.VERSION.*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $sourceDir -File -Force -Filter 'opencode3-source*.zip' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $sourceAsset } | Remove-Item -Force -ErrorAction SilentlyContinue
+    $binHadOld = [IO.File]::Exists($target)
+    $sourceHadOld = [IO.File]::Exists($sourceTarget)
+    $binInstalled = $false
+    $sourceInstalled = $false
+    try {
+      Copy-Item -LiteralPath $assetPath -Destination $binStaged -Force -ErrorAction Stop
+      if ($hasSource) {
+        Copy-Item -LiteralPath $sourcePath -Destination $sourceStaged -Force -ErrorAction Stop
+      }
+      [IO.File]::WriteAllText($versionStaged, ($tag + "`n"))
+      Install-FileSafely -Staged $binStaged -Target $target -Backup $binBackup
+      $binInstalled = $true
+      if ($hasSource) {
+        Install-FileSafely -Staged $sourceStaged -Target $sourceTarget -Backup $sourceBackup
+        $sourceInstalled = $true
+      }
+      if ([IO.File]::Exists($versionFile)) {
+        [IO.File]::Replace($versionStaged, $versionFile, $versionBackup)
+      } else {
+        [IO.File]::Move($versionStaged, $versionFile)
+      }
+    } catch {
+      $reason = $_.Exception.Message
+      $restored = $true
+      if ($sourceInstalled) {
+        if (-not (Restore-InstalledFile -Target $sourceTarget -Backup $sourceBackup -HadOld $sourceHadOld)) { $restored = $false }
+      }
+      if ($binInstalled) {
+        if (-not (Restore-InstalledFile -Target $target -Backup $binBackup -HadOld $binHadOld)) { $restored = $false }
+      }
+      Remove-Item -LiteralPath $binStaged -Force -ErrorAction SilentlyContinue
+      Remove-Item -LiteralPath $sourceStaged -Force -ErrorAction SilentlyContinue
+      Remove-Item -LiteralPath $versionStaged -Force -ErrorAction SilentlyContinue
+      $kept = 'The previous build was kept.'
+      if (-not $restored) { $kept = 'The previous build could not be restored automatically.' }
+      Stop-WithError ('Could not install the opencode3 update: ' + $reason + ' ' + $kept + ' Close any running opencode3 windows and run opencode3 update again.') 1
+    }
+    # VERSION is written last inside the try above; now remove old backups and stale source copies.
+    Remove-Item -LiteralPath $binBackup -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $sourceBackup -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $versionBackup -Force -ErrorAction SilentlyContinue
+    if (-not $hasSource -and [IO.File]::Exists($sourceTarget)) {
+      try { Remove-Item -LiteralPath $sourceTarget -Force -ErrorAction Stop }
+      catch { Write-Warn ('Could not remove the old ' + $sourceAsset + ' from ' + $sourceDir + '.') }
+    }
+    Get-ChildItem -LiteralPath $sourceDir -File -Force -Filter 'opencode3-source*.zip' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $sourceAsset } | Remove-Item -Force -ErrorAction SilentlyContinue
     $installedOk = $true
     break
   }
@@ -378,9 +517,14 @@ if (-not $installedOk) {
 
 if ($installed -and $installed -ne $tag) { Write-Ok "opencode3 updated: $installed -> $tag" }
 else { Write-Ok "opencode3 installed: $tag" }
+Write-ReleaseNotes $tag
 exit 0
 '@
-[IO.File]::WriteAllText((Join-Path $Oc3Home 'update.ps1'), $updateScript, $utf8NoBom)
+try {
+  [IO.File]::WriteAllText((Join-Path $Oc3Home 'update.ps1'), $updateScript, $utf8NoBom)
+} catch {
+  Stop-WithError ('Could not write the opencode3 updater in ' + $Oc3Home + ': ' + $_.Exception.Message) 1
+}
 
 $wrapperTemplate = @'
 @echo off
@@ -405,33 +549,41 @@ goto oc3_loop
 powershell -NoProfile -ExecutionPolicy Bypass -File "%OC3_HOME%\update.ps1" !OC3_ARGS!
 exit /b %ERRORLEVEL%
 '@
+Write-Info 'Downloading the latest opencode3 build...'
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Oc3Home 'update.ps1') '--force'
+if ($LASTEXITCODE -ne 0) { Stop-WithError 'opencode3 download or installation failed.' 1 }
+
 $wrapperPath = Join-Path $BinDir 'opencode3.cmd'
-if ((Test-Path -LiteralPath $wrapperPath) -and -not (Select-String -LiteralPath $wrapperPath -Pattern 'oc3_update' -Quiet)) {
-  Copy-Item -LiteralPath $wrapperPath -Destination ($wrapperPath + '.backup') -Force
-  Write-Warn ('Backed up the existing ' + $wrapperPath + ' to ' + $wrapperPath + '.backup')
+try {
+  if ((Test-Path -LiteralPath $wrapperPath) -and -not (Select-String -LiteralPath $wrapperPath -Pattern 'oc3_update' -Quiet)) {
+    Copy-Item -LiteralPath $wrapperPath -Destination ($wrapperPath + '.backup') -Force -ErrorAction Stop
+    Write-Warn ('Backed up the existing ' + $wrapperPath + ' to ' + $wrapperPath + '.backup')
+  }
+  [IO.File]::WriteAllText($wrapperPath, $wrapperTemplate.Replace('__OC3_HOME__', $Oc3Home), $utf8NoBom)
+} catch {
+  Stop-WithError ('opencode3 was installed, but its launcher could not be written to ' + $wrapperPath + ': ' + $_.Exception.Message + ' Run this installer again to finish setup.') 1
 }
-[IO.File]::WriteAllText($wrapperPath, $wrapperTemplate.Replace('__OC3_HOME__', $Oc3Home), $utf8NoBom)
 
 $pathAdded = $false
 if ($ModifyPath) {
-  $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-  if (-not $userPath) { $userPath = '' }
-  $parts = @($userPath -split ';' | Where-Object { $_ -ne '' })
-  if ($parts -notcontains $BinDir) {
-    $trimmed = $userPath.TrimEnd(';')
-    $newPath = $BinDir
-    if ($trimmed) { $newPath = $trimmed + ';' + $BinDir }
-    [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-    $pathAdded = $true
-    Write-Info "Added $BinDir to your user PATH; open a new terminal to use it there."
+  try {
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (-not $userPath) { $userPath = '' }
+    $parts = @($userPath -split ';' | Where-Object { $_ -ne '' })
+    if ($parts -notcontains $BinDir) {
+      $trimmed = $userPath.TrimEnd(';')
+      $newPath = $BinDir
+      if ($trimmed) { $newPath = $trimmed + ';' + $BinDir }
+      [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+      $pathAdded = $true
+      Write-Info "Added $BinDir to your user PATH; open a new terminal to use it there."
+    }
+  } catch {
+    Write-Warn ('opencode3 was installed, but your user PATH could not be updated: ' + $_.Exception.Message)
   }
 } else {
   Write-Warn "$BinDir is not on PATH; add it manually to use opencode3."
 }
-
-Write-Info 'Downloading the latest opencode3 build...'
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Oc3Home 'update.ps1') '--force'
-if ($LASTEXITCODE -ne 0) { Stop-WithError 'opencode3 download or installation failed.' 1 }
 
 $binary = Join-Path (Join-Path $Oc3Home 'bin') 'opencode.exe'
 $versionOut = & $binary --version 2>$null
